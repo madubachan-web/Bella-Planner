@@ -1,18 +1,27 @@
 {
-  "id": "./",
   "name": "پلنر من",
   "short_name": "پلنر",
-  "description": "پلنر شخصی فارسی با امکان استفاده آفلاین",
-  "lang": "fa",
-  "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f5f9",
-  "theme_color": "#4f46e5",
+  "background_color": "#f8d6e2",
+  "theme_color": "#f8d6e2",
   "icons": [
-    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
