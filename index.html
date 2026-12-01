@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f8d6e2">
-<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="manifest" href="./manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3">
+<link rel="manifest" href="./manifest.json?v=3">
 <title>پلنر من</title>
 <style>
 * { box-sizing:border-box; }
@@ -624,6 +626,40 @@ body[data-pg="today"] #botnav{background-color:rgba(255,212,226,.75)}
 
 .td-panel .card{background:rgba(252,224,235,.65);border:1.5px solid #f3a0bd;box-shadow:none;border-radius:20px;-webkit-backdrop-filter:none;backdrop-filter:none}
 .td-panel .card::before,.td-panel .card::after{display:none}
+
+/* ---------- آلارم، ریمایندر، تایمر معکوس، ریزه‌کاری‌های ظاهری ---------- */
+.al-ov{position:fixed;inset:0;z-index:120;background:rgba(88,6,40,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px}
+.al-box{width:min(360px,100%);text-align:center;padding:26px 20px 22px;border-radius:30px;background:rgba(255,226,236,.97);border:2px solid #f3a0bd;box-shadow:0 20px 50px rgba(90,5,40,.45);color:var(--ink)}
+.al-ico{width:78px!important;height:78px!important;animation:alpulse .9s ease-in-out infinite}
+.al-t{font-family:var(--f-head);font-size:22px;margin:10px 0 4px;overflow-wrap:anywhere}
+@keyframes alpulse{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.14) rotate(6deg)}}
+.cd-pill{position:fixed;z-index:35;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom,0px));display:none;align-items:center;justify-content:center;padding:8px 18px;border-radius:99px;border:1.5px solid var(--glass-bd);
+  background:radial-gradient(120% 160% at 30% 10%,#b24a76,#8c2655 65%,#7a1d49);color:#fff4f8;font-family:var(--f-num);font-size:18px;cursor:pointer;box-shadow:0 6px 18px rgba(90,5,40,.35)}
+/* پوشه‌ها: نام در یک ردیف، دکمه‌ها جدا و بزرگ‌تر (بدون هم‌پوشانی) */
+.folders{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.folder{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name acts' 'info info';align-items:center;gap:6px 4px;padding:12px}
+.folder .fname{grid-area:name;min-width:0;font-size:16.5px;line-height:1.6;overflow-wrap:anywhere}
+.folder .fname .ic{width:30px;height:30px}
+.folder > .muted{grid-area:info;font-size:12.5px}
+.folder .facts{grid-area:acts;position:static;display:flex;gap:0}
+.folder .icon-btn{width:42px;height:42px}
+.folder .icon-btn .ic{width:30px;height:30px}
+/* بلوک‌های ساعت‌به‌ساعت: متن بیرون نزند، تیک با عنوان هم‌پوشانی نکند */
+.tl-ev{padding-inline-start:26px}
+.tl-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-ev.s1 .tl-s{display:none}
+.tl-ev.s2 .tl-note{display:none}
+/* گوشه‌گیری‌های دیگر */
+.td-cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:640px){.td-cols{grid-template-columns:minmax(0,1fr)}}
+.td-task b,.td-w span{min-width:0;overflow-wrap:anywhere}
+.sh-t1,.sh-t2{line-height:1.3}
+.cal-big,.cal-w .num{line-height:1.45}
+
+/* ستاره‌های تزئینی گوشه‌ی کارت، روی دکمه‌ها نیفتند */
+.card::before,.sheet::before{left:-10px;top:-14px}
+.card::after,.sheet::after{left:22px;top:-6px}
+.folders{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 </style>
 </head>
 <body>
@@ -1396,16 +1432,20 @@ function renderTodo(p, v) {
   /* افزودن کار */
   const title = h('input', { type: 'text', placeholder: 'کار جدید را بنویسید و Enter بزنید', style: 'width:100%' });
   const pri = prioSelect(3); const cat = catSelect(''); const dp = jDatePicker('', true);
+  const remSel = selectBox([['', 'بدون ریمایندر'], ['notif', 'ریمایندر: اعلان (نوتیف)'], ['alarm', 'ریمایندر: آلارم']], '');
   const tm = h('input', { type: 'time' });
   const add = () => {
     const t = title.value.trim(); if (!t) return;
-    cur().tasks.push({ id: Date.now(), title: t, done: false, pr: Number(pri.value), cat: cat.value, date: dp.get(), time: dp.get() ? tm.value : '', created: Date.now() });
-    title.value = ''; dp.set(''); tm.value = ''; commit();
+    if (remSel.value && (!dp.get() || !tm.value)) { toast('برای ریمایندر، موعد و ساعت را وارد کنید.'); return; }
+    cur().tasks.push({ id: Date.now(), title: t, done: false, pr: Number(pri.value), cat: cat.value, date: dp.get(), time: dp.get() ? tm.value : '', created: Date.now(),
+      rem: remSel.value ? { on: true, date: dp.get(), time: tm.value, mode: remSel.value, fired: false } : null });
+    remPermission(remSel.value); title.value = ''; dp.set(''); tm.value = ''; remSel.value = ''; commit();
   };
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
   v.append(h('div', { class: 'card' }, title,
     h('div', { class: 'row', style: 'margin-top:8px' }, pri, cat),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted', text: 'موعد:' }), dp.el, tm),
+    h('div', { class: 'row', style: 'margin-top:8px' }, remSel),
     h('button', { class: 'btn', style: 'margin-top:8px', text: 'افزودن به این پوشه', onclick: add })));
 
   /* فیلترها */
@@ -1492,6 +1532,7 @@ function renderTodo(p, v) {
         h('span', { class: 'prio', style: 'background:' + PRIOS[t.pr].c, text: fa(t.pr) + ' ' + PRIOS[t.pr].n }),
         t.cat ? h('span', { class: 'tag', text: t.cat }) : null,
         t.date ? h('span', { class: late ? 'late' : '', text: '⏰ ' + fmtDate(t.date) + (t.time ? ' • ' + fa(t.time) : '') + (late ? ' (گذشته)' : '') }) : null,
+        t.rem && t.rem.on ? h('span', { class: 'tag', text: 'ریمایندر ' + (t.rem.mode === 'alarm' ? 'آلارم' : 'اعلان') + ' • ' + fa(t.rem.time) }) : null,
         tr.length ? h('span', { class: 'tag', text: '📁 ' + tr.join(' › ') }) : null);
       ul.append(h('li', { class: 'task' + (t.done ? ' done' : ''), style: 'border-inline-start:4px solid ' + PRIOS[t.pr].c + ';padding-inline-start:8px' },
         h('input', { type: 'checkbox', checked: t.done, onchange: () => { t.done = !t.done; uniTaskToggled(t); commit(); } }),
@@ -1512,11 +1553,19 @@ function renderTodo(p, v) {
   function editTask(t) {
     const ti = h('input', { type: 'text', value: t.title, style: 'width:100%' });
     const pr = prioSelect(t.pr); const ct = catSelect(t.cat); const dpk = jDatePicker(t.date, true); const tmi = h('input', { type: 'time', value: t.time || '' });
+    const hasRem = h('input', { type: 'checkbox', checked: !!(t.rem && t.rem.on) }); const rdp = jDatePicker(t.rem ? t.rem.date : (t.date || todayISO()), false);
+    const rtm = h('input', { type: 'time', value: t.rem ? t.rem.time : (t.time || '') }); const rmode = selectBox([['notif', 'اعلان (نوتیف)'], ['alarm', 'آلارم (صدا + پنجره)']], t.rem ? t.rem.mode : 'notif');
+    const remBox = h('div', {}, h('div', { class: 'row', style: 'margin-top:6px' }, rdp.el, rtm), h('div', { class: 'row', style: 'margin-top:6px' }, rmode),
+      h('div', { class: 'muted', style: 'font-size:12px;margin-top:6px', text: 'اعلان و آلارم فقط وقتی پلنر باز باشد (یا به صفحه‌ی اصلی گوشی اضافه شده و در حال اجرا باشد) کار می‌کند.' }));
+    const showRem = () => { remBox.style.display = hasRem.checked ? '' : 'none'; }; hasRem.addEventListener('change', () => { showRem(); if (hasRem.checked) remPermission(rmode.value); }); rmode.addEventListener('change', () => remPermission(rmode.value)); showRem();
     openModal('ویرایش کار', h('div', {}, ti,
       h('div', { class: 'row', style: 'margin-top:8px' }, pr, ct),
       h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'muted', text: 'موعد:' }), dpk.el, tmi),
+      h('label', { style: 'display:block;margin-top:10px' }, hasRem, ' ریمایندر'), remBox,
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'btn', text: 'ذخیره', onclick: () => {
+          if (hasRem.checked && (!rdp.get() || !rtm.value)) { toast('برای ریمایندر، تاریخ و ساعت را وارد کنید.'); return; }
+          t.rem = hasRem.checked ? { on: true, date: rdp.get(), time: rtm.value, mode: rmode.value, fired: false } : null;
           if (ti.value.trim()) t.title = ti.value.trim(); t.pr = Number(pr.value); t.cat = ct.value; t.date = dpk.get(); t.time = t.date ? tmi.value : '';
           closeModal(); commit();
         } }))));
@@ -2785,9 +2834,9 @@ function renderDayPlan(p, v, opts) {
     layoutDay(items).forEach((it) => {
       const top = it.s / 60 * HOUR_H, hh = Math.max(24, (it.e - it.s) / 60 * HOUR_H); const n = it.n || 1;
       const ev = it.ev; const done = ev && evDone(ev, iso);
-      const box = h('div', { class: 'tl-ev' + (done ? ' done' : ''), style: 'top:' + top + 'px;height:' + hh + 'px;background:' + it.color + ';right:calc(54px + (100% - 58px) * ' + it.col + ' / ' + n + ');width:calc((100% - 58px) / ' + n + ' - 3px)' ,
+      const box = h('div', { class: 'tl-ev' + (done ? ' done' : '') + (hh < 40 ? ' s1' : hh < 66 ? ' s2' : ''), style: 'top:' + top + 'px;height:' + hh + 'px;background:' + it.color + ';right:calc(54px + (100% - 58px) * ' + it.col + ' / ' + n + ');width:calc((100% - 58px) / ' + n + ' - 3px)' ,
         onclick: (e) => { e.stopPropagation(); if (ev) eventDialog(ev, ''); else info(it); } },
-        h('div', { class: 'tl-t', text: it.title }), it.ev && it.ev.note ? h('div', { class: 'tl-s', text: it.ev.note }) : null, h('div', { class: 'tl-s', text: fa(pad2(Math.floor(it.s / 60)) + ':' + pad2(it.s % 60)) + '–' + fa(pad2(Math.floor(it.e / 60)) + ':' + pad2(it.e % 60)) }));
+        h('div', { class: 'tl-t', text: it.title }), it.ev && it.ev.note ? h('div', { class: 'tl-s tl-note', text: it.ev.note }) : null, h('div', { class: 'tl-s', text: fa(pad2(Math.floor(it.s / 60)) + ':' + pad2(it.s % 60)) + '–' + fa(pad2(Math.floor(it.e / 60)) + ':' + pad2(it.e % 60)) }));
       if (ev) box.append(h('button', { class: 'tl-ck', text: done ? '☑' : '☐', onclick: (e) => { e.stopPropagation(); evToggle(ev, iso); draw(); } }));
       tl.append(box);
     });
@@ -2891,6 +2940,8 @@ function renderTimer(p, v) {
   }
   drawBtns(); tick();
   if (timerTick) clearInterval(timerTick); timerTick = setInterval(tick, 500);
+
+  v.append(cdCard());
 
   /* موضوع‌ها */
   const subBox = h('div', { class: 'card' }, h('b', { text: 'موضوع‌ها' }), NOP());
@@ -4445,6 +4496,90 @@ function openCalDrawer(p, meal) {
   }
   draw();
 }
+
+/* ---------- آلارم، ریمایندر کارها و تایمر معکوس ---------- */
+const AL = { ctx: null, loop: null, stopAt: 0, cdUi: null };
+function alUnlock() {                                 // مرورگر فقط بعد از یک لمس اجازه‌ی صدا می‌دهد
+  try { if (!AL.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (C) AL.ctx = new C(); } if (AL.ctx && AL.ctx.state === 'suspended') AL.ctx.resume(); } catch (e) {}
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, alUnlock, { passive: true }));
+function alBeep() {
+  const c = AL.ctx; if (c) { const t0 = c.currentTime; [0, .22, .44].forEach((o) => { const os = c.createOscillator(), g = c.createGain(); os.type = 'square'; os.frequency.value = 880;
+    g.gain.setValueAtTime(0, t0 + o); g.gain.linearRampToValueAtTime(.16, t0 + o + .01); g.gain.linearRampToValueAtTime(0, t0 + o + .16); os.connect(g); g.connect(c.destination); os.start(t0 + o); os.stop(t0 + o + .2); }); }
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+function alStop() { if (AL.loop) { clearInterval(AL.loop); AL.loop = null; } const o = $('#alarmOv'); if (o) o.remove(); }
+function alStart() { alStop2(); alBeep(); AL.stopAt = Date.now() + 120000; AL.loop = setInterval(() => { if (Date.now() > AL.stopAt) { alStop2(); return; } alBeep(); }, 1500); }
+function alStop2() { if (AL.loop) { clearInterval(AL.loop); AL.loop = null; } }
+function alarmDialog(title, sub, buttons, sound) {   // پنجره‌ی آلارم؛ buttons: [[برچسب, تابع]]
+  alStop(); if (sound) alStart();
+  const ico = iconEl('⏱'); ico.classList.add('al-ico');
+  const ov = h('div', { id: 'alarmOv', class: 'al-ov' }, h('div', { class: 'al-box' }, ico, h('div', { class: 'al-t', text: title }), sub ? h('div', { class: 'muted', text: sub }) : null,
+    h('div', { class: 'row', style: 'justify-content:center;margin-top:14px' }, (buttons || [['باشه', null]]).map(([l, f], i) => h('button', { class: 'btn' + (i ? ' ghost' : ''), type: 'button', text: l, onclick: () => { alStop(); if (f) f(); } })))));
+  document.body.append(ov);
+}
+function sysNotify(title, body) {
+  try { if ('Notification' in window && Notification.permission === 'granted') { new Notification(title, { body, tag: 'planner-' + title }); return true; } } catch (e) {}
+  return false;
+}
+function remPermission(mode) { try { if (mode === 'notif' && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
+function remAt(r) {
+  if (r.snoozeUntil) return r.snoozeUntil;
+  if (!r.date || !r.time) return null; const [y, m, d] = parseISO(r.date), [hh, mm] = r.time.split(':').map(Number); return new Date(y, m - 1, d, hh, mm).getTime();
+}
+function remFire(t, late) {
+  const r = t.rem, sub = t.date ? 'موعد: ' + fmtDate(t.date) + (t.time ? ' ' + fa(t.time) : '') : '';
+  if (late > 20 * 60 * 1000) { sysNotify('ریمایندر از دست رفته', t.title) || toast('ریمایندر از دست رفته: ' + t.title); return; }
+  const snooze = ['۵ دقیقه دیگر', () => { r.snoozeUntil = Date.now() + 5 * 60000; r.fired = false; save(); }];
+  if (r.mode === 'alarm') { sysNotify('⏰ ' + t.title, sub); alarmDialog('ریمایندر: ' + t.title, sub, [['خاموش', null], snooze], true); }
+  else if (!sysNotify('ریمایندر', t.title)) alarmDialog('ریمایندر: ' + t.title, sub, [['باشه', null], snooze], false);
+  else toast('ریمایندر: ' + t.title);
+}
+/* تایمر معکوس */
+const cdState = () => (state.cd = state.cd || { h: 0, m: 25, s: 0, endAt: null, left: null });
+const cdTotal = () => { const c = cdState(); return Math.max(0, (Number(c.h) || 0) * 3600 + (Number(c.m) || 0) * 60 + (Number(c.s) || 0)); };
+const cdLeft = (now) => { const c = cdState(); return c.endAt ? Math.max(0, Math.ceil((c.endAt - now) / 1000)) : (c.left != null ? c.left : cdTotal()); };
+function cdFmt(sec) { const hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60; return fa((hh ? pad2(hh) + ':' : '') + pad2(mm) + ':' + pad2(ss)); }
+function cdFinish() {
+  const c = cdState(); c.endAt = null; c.left = null; save();
+  sysNotify('⏱ تایمر معکوس تمام شد', cdFmt(cdTotal()));
+  alarmDialog('تایمر معکوس تمام شد', cdFmt(cdTotal()), [['خاموش', null], ['۱ دقیقه دیگر', () => { c.left = 60; c.endAt = Date.now() + 60000; save(); }]], true);
+  if (AL.cdUi && AL.cdUi.redraw && document.body.contains(AL.cdUi.disp)) AL.cdUi.redraw();
+}
+const cdPill = h('button', { id: 'cdPill', class: 'cd-pill', type: 'button', onclick: () => { const tp = pagesOf('timer')[0]; if (tp) go(tp.id); } });
+document.body.append(cdPill);
+function remTick() {
+  const now = Date.now();
+  try { pagesOf('todo').forEach((pg) => allTasksOf(pg).forEach((t) => { const r = t.rem; if (!r || !r.on || r.fired || t.done) return; const at = remAt(r); if (at == null || at > now) return; r.fired = true; save(); remFire(t, now - at); })); } catch (e) {}
+  const c = cdState();
+  if (c.endAt && now >= c.endAt) cdFinish();
+  const left = cdLeft(now), ui = AL.cdUi;
+  if (ui && document.body.contains(ui.disp)) { ui.disp.textContent = cdFmt(left); const tot = cdTotal(); ui.bar.style.width = (c.endAt || c.left != null ? Math.max(0, Math.min(100, left / Math.max(1, ui.total || tot) * 100)) : 100) + '%'; }
+  const pg = getPage(location.hash.slice(1)), onTimer = pg && pg.type === 'timer';
+  cdPill.style.display = c.endAt && !onTimer ? 'flex' : 'none'; if (c.endAt) cdPill.textContent = '⏳ ' + cdFmt(left);
+}
+function cdCard() {
+  const c = cdState(), disp = h('div', { class: 'timer-disp', style: 'font-size:44px' }), bar = h('div'), barWrap = h('div', { class: 'bar', style: 'margin-top:8px' }, bar), box = h('div', { class: 'card' }), ui = { disp, bar, total: cdTotal() };
+  AL.cdUi = ui;
+  const inp = (k, ph) => { const i = h('input', { type: 'text', inputmode: 'numeric', value: String(c[k] || 0), style: 'width:64px;text-align:center', 'aria-label': ph }); i.addEventListener('input', () => { c[k] = Math.max(0, Math.min(k === 'h' ? 99 : 59, calNum(i.value) || 0)); save(); ui.total = cdTotal(); disp.textContent = cdFmt(cdTotal()); }); return i; };
+  function redraw() {
+    box.innerHTML = ''; const running = !!c.endAt, paused = !running && c.left != null;
+    box.append(h('div', { class: 'row between' }, h('b', { text: '⏳ تایمر معکوس' }), h('span', { class: 'muted', text: running ? 'در حال شمارش…' : paused ? 'متوقف' : 'همزمان با تایمر اصلی کار می‌کند' })), disp, barWrap);
+    if (!running && !paused) {
+      box.append(h('div', { class: 'row', style: 'justify-content:center;margin-top:10px' }, inp('h', 'ساعت'), h('span', { text: ':' }), inp('m', 'دقیقه'), h('span', { text: ':' }), inp('s', 'ثانیه'), h('span', { class: 'muted', text: 'ساعت : دقیقه : ثانیه' })),
+        h('div', { class: 'row', style: 'justify-content:center;margin-top:8px' }, [5, 10, 15, 25, 45, 60].map((m) => h('button', { class: 'chip', type: 'button', text: fa(m) + ' دقیقه', onclick: () => { c.h = Math.floor(m / 60); c.m = m % 60; c.s = 0; save(); redraw(); } }))));
+    }
+    const b = h('div', { class: 'row', style: 'justify-content:center;margin-top:12px' });
+    if (!running) b.append(h('button', { class: 'btn', type: 'button', text: paused ? '▶ ادامه' : '▶ شروع', onclick: () => { alUnlock(); const left = paused ? c.left : cdTotal(); if (left <= 0) { toast('یک زمان بیشتر از صفر وارد کنید.'); return; } ui.total = paused ? ui.total : left; c.endAt = Date.now() + left * 1000; c.left = null; save(); redraw(); remTick(); } }));
+    else b.append(h('button', { class: 'btn', style: 'background:#f97316', type: 'button', text: '⏸ توقف', onclick: () => { c.left = cdLeft(Date.now()); c.endAt = null; save(); redraw(); } }));
+    if (running || paused) b.append(h('button', { class: 'btn ghost', type: 'button', text: '↺ ریست', onclick: () => { c.endAt = null; c.left = null; save(); redraw(); remTick(); } }));
+    box.append(b);
+    if (!running && !paused) disp.textContent = cdFmt(cdTotal()); else disp.textContent = cdFmt(cdLeft(Date.now()));
+    box.append(h('div', { class: 'muted', style: 'text-align:center;margin-top:8px;font-size:12px', text: 'وقتی صفر شود آلارم (صدا + پنجره) می‌زند. آلارم فقط وقتی پلنر باز باشد کار می‌کند.' }));
+  }
+  ui.redraw = redraw; redraw(); return box;
+}
+setInterval(remTick, 1000); document.addEventListener('visibilitychange', remTick);
 
 /* =====================================================================
    9) شروع
