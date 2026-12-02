@@ -4204,6 +4204,48 @@ $('#exportBtn').addEventListener('click', () => {
   const a = h('a', { href: URL.createObjectURL(b), download: 'planner-backup-' + todayISO() + '.json' }); a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
+/* ---------- ورودی هوشمند: اطلاعات فایل پشتیبان به اطلاعات فعلی «اضافه» می‌شود ----------
+   چیزی از اطلاعات فعلی حذف یا جایگزین نمی‌شود؛ هر چیزی که فقط در فایل باشد اضافه می‌شود.
+   صفحه/کار/رویداد/... با «id» یکسان با هم ادغام می‌شوند، فهرست‌های بدون id با حذف تکراری‌ها یکی می‌شوند،
+   کلیدهای جدید به دیکشنری‌ها اضافه می‌شوند و متن‌های بلندِ متفاوت (مثل یادداشت‌ها) پشت سر هم نگه داشته می‌شوند. */
+const impIsObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+const impEmpty = (x) => x === undefined || x === null || x === '' || x === 0 || x === false;
+const impHas = (x) => !impEmpty(x) && !(Array.isArray(x) && !x.length) && !(impIsObj(x) && !Object.keys(x).length);
+const impKey = (x) => impIsObj(x) && x.id != null ? 'id:' + x.id : (impIsObj(x) || Array.isArray(x)) ? 'js:' + JSON.stringify(x) : 'v:' + typeof x + ':' + x;
+const IMP_TXT = /^(text|goals|note|notes|desc|description|body|content)$/;
+function impMerge(cur, inc, st, key) {
+  if (inc === undefined || inc === null) return cur;
+  if (cur === undefined || cur === null) { if (impHas(inc)) st.n++; return inc; }
+  if (Array.isArray(cur) && Array.isArray(inc)) {
+    const idx = new Map(cur.map((x, i) => [impKey(x), i]));
+    inc.forEach((x) => {
+      const k = impKey(x);
+      if (idx.has(k)) { const i = idx.get(k); if (impIsObj(cur[i]) && impIsObj(x)) cur[i] = impMerge(cur[i], x, st); }
+      else { idx.set(k, cur.push(x) - 1); st.n++; }
+    });
+    return cur;
+  }
+  if (impIsObj(cur) && impIsObj(inc)) {
+    Object.keys(inc).forEach((k) => { const m = impMerge(cur[k], inc[k], st, k); if (m !== undefined || k in cur) cur[k] = m; });
+    return cur;
+  }
+  if (typeof cur === 'string' && typeof inc === 'string') {
+    if (!cur.trim()) { if (inc.trim()) { st.n++; return inc; } return cur; }
+    if (!inc.trim() || cur === inc || cur.includes(inc)) return cur;
+    if (IMP_TXT.test(key || '') || ((cur.length > 40 || cur.includes('\n')) && (inc.length > 40 || inc.includes('\n')))) { st.n++; return cur + '\n\n— — —\n\n' + inc; }
+    return cur;
+  }
+  if (impEmpty(cur) && !impEmpty(inc)) { st.n++; return inc; }
+  return cur;
+}
+function impApply(data) {
+  const st = { n: 0 }, inc = JSON.parse(JSON.stringify(data.state));
+  ['dark', '_ts', 'cd'].forEach((k) => delete inc[k]);        // تنظیمات مخصوص هر دستگاه
+  impMerge(state, inc, st);
+  Object.entries(data.blobs || {}).forEach(([k, v]) => { if (lsGet(k) == null) { lsSet(k, v); st.n++; } });
+  return st.n;
+}
+
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 $('#importFile').addEventListener('change', (e) => {
   const f = e.target.files[0]; if (!f) return;
@@ -4212,11 +4254,11 @@ $('#importFile').addEventListener('change', (e) => {
     try {
       const data = JSON.parse(r.result);
       if (!data.state || !Array.isArray(data.state.pages)) throw new Error('bad');
-      askConfirm('اطلاعات فعلی با فایل پشتیبان جایگزین شود؟', () => {
-        state = Object.assign({ pages: [], links: {}, dark: false }, data.state);
-        Object.entries(data.blobs || {}).forEach(([k, val]) => lsSet(k, val));
-        save(); toggleDrawer(false); go('');
-      }, 'جایگزین شود');
+      askConfirm('اطلاعات جدید این فایل به اطلاعات فعلی اضافه شود؟ (هیچ‌چیز از اطلاعات فعلی حذف یا عوض نمی‌شود.)', () => {
+        const n = impApply(data);
+        save(); toggleDrawer(false); go(''); render();
+        toast(n ? 'اطلاعات جدید اضافه شد (' + fa(n) + ' مورد).' : 'چیز جدیدی در فایل نبود؛ همه‌ی اطلاعات فعلی حفظ شد.');
+      }, 'اضافه شود');
     } catch (err) { toast('فایل پشتیبان معتبر نیست.'); }
   };
   r.readAsText(f); e.target.value = '';
