@@ -684,8 +684,6 @@ body[data-pg="today"] #botnav{background-color:rgba(255,212,226,.75)}
     <button class="btn ghost" id="importBtn" type="button">ورودی</button>
     <input type="file" id="importFile" accept=".json" hidden>
   </div>
-  <h3>ذخیره‌ی ابری و همگام‌سازی</h3>
-  <div id="syncBox"></div>
   </div>
 </div>
 
@@ -917,11 +915,7 @@ function lsSet(k, v) {
   try { localStorage.setItem(k, v); return true; }
   catch (e) { toast('ذخیره ممکن نشد؛ حافظه‌ی مرورگر پر یا غیرفعال است.'); return false; }
 }
-var SY = { tok: null, exp: 0, client: null, cid: '', busy: false, need: false, timer: null, status: '', applying: false };   // وضعیت همگام‌سازی ابری
-function save() {
-  if (!SY.applying) { state._ts = Date.now(); if (typeof syOn === 'function' && syOn()) { clearTimeout(SY.timer); SY.timer = setTimeout(() => sySync(false), 6000); } }
-  lsSet(KEY, JSON.stringify(state));
-}
+function save() { lsSet(KEY, JSON.stringify(state)); }
 function load() {
   try {
     const s = JSON.parse(lsGet(KEY) || 'null');
@@ -4191,7 +4185,6 @@ function renderDrawer() {
     h('button', { class: 'chip', type: 'button', text: '＋ دسته', onclick: drAddCat })));
   if (drEdit) box.append(h('div', { class: 'muted', style: 'margin-bottom:6px', text: 'سه‌خط سمت چپ را بگیرید و بکشید. هنگام کشیدن، زیر هر دسته دو جای خالی می‌آید: بالایی داخل دسته، پایینی بیرون از دسته.' }));
   const cont = h('div', { class: 'dcont', 'data-cont': 'root' }); drRenderCont(drTree().root, cont); box.append(cont);
-  if (typeof syRenderBox === 'function') syRenderBox();
 }
 
 $('#menuBtn').addEventListener('click', () => toggleDrawer(true));
@@ -4605,107 +4598,6 @@ function cdCard() {
   ui.redraw = redraw; redraw(); return box;
 }
 setInterval(remTick, 1000); document.addEventListener('visibilitychange', remTick);
-
-/* ---------- ذخیره‌ی ابری و همگام‌سازی با گوگل درایو + اشتراک فایل (iCloud/Files) ----------
-   داده‌ها در پوشه‌ی مخفی برنامه (appDataFolder) درایو خودتان ذخیره می‌شود؛ با هر دستگاهی که به همین حساب گوگل وصل کنید، هماهنگ می‌شود. */
-const SYNC_CLIENT_ID = '';   // ← Client ID گوگل را این‌جا بگذارید (یا از داخل برنامه: ذخیره‌ی ابری ‹ تنظیم Client ID)
-const syCid = () => SYNC_CLIENT_ID || lsGet('planner-gcid') || '';
-function syOn() { return lsGet('planner-sync-on') === '1'; }
-const syLast = () => Number(lsGet('planner-sync-last') || 0);
-function syStatus(t) { SY.status = t; syRenderBox(); }
-function syGis() {
-  return new Promise((res, rej) => {
-    if (window.google && google.accounts && google.accounts.oauth2) return res();
-    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = () => res(); s.onerror = () => rej(new Error('gis')); document.head.append(s);
-  });
-}
-const syTokOk = () => SY.tok && Date.now() < SY.exp - 30000;
-function syToken(consent) {
-  if (syTokOk()) return Promise.resolve(SY.tok);
-  return syGis().then(() => new Promise((res, rej) => {
-    const cid = syCid(); if (!cid) return rej(new Error('noid'));
-    if (!SY.client || SY.cid !== cid) { SY.cid = cid; SY.client = google.accounts.oauth2.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/drive.appdata', callback: () => {} }); }
-    SY.client.callback = (r) => { if (r.error) return rej(new Error(r.error)); SY.tok = r.access_token; SY.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000; lsSet('planner-gtok', JSON.stringify({ t: SY.tok, exp: SY.exp })); res(SY.tok); };
-    SY.client.error_callback = (e) => rej(new Error((e && e.type) || 'popup'));
-    SY.client.requestAccessToken({ prompt: consent ? 'consent' : '' });
-  }));
-}
-async function syApi(url, opt) {
-  const r = await fetch(url, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + SY.tok }, (opt && opt.headers) || {}) }));
-  if (r.status === 401) { SY.tok = null; throw new Error('auth'); }
-  if (!r.ok) throw new Error('http' + r.status);
-  return r;
-}
-async function syFind() {
-  const r = await syApi("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'planner-sync.json'&fields=files(id%2CappProperties)");
-  return ((await r.json()).files || [])[0] || null;
-}
-function syPayload() { const blobs = {}; state.pages.forEach((p) => pageBlobKeys(p).forEach((k) => { const x = lsGet(k); if (x) blobs[k] = x; })); return JSON.stringify({ state, blobs }); }
-async function syUpload(file) {
-  const ts = state._ts || Date.now(), meta = { name: 'planner-sync.json', appProperties: { ts: String(ts) } }; if (!file) meta.parents = ['appDataFolder'];
-  const bd = 'plnr' + Date.now();
-  const body = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + syPayload() + '\r\n--' + bd + '--';
-  const url = 'https://www.googleapis.com/upload/drive/v3/files' + (file ? '/' + file.id : '') + '?uploadType=multipart&fields=id';
-  await syApi(url, { method: file ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + bd }, body });
-  lsSet('planner-sync-last', String(ts));
-}
-async function syPull(file, ts) {
-  const data = await (await syApi('https://www.googleapis.com/drive/v3/files/' + file.id + '?alt=media')).json();
-  try { localStorage.setItem('planner-pre-sync', JSON.stringify(state)); } catch (e) {}      // پشتیبان نسخه‌ی قبلی این دستگاه
-  SY.applying = true;
-  try { state = Object.assign({ pages: [], links: {}, dark: false }, data.state); Object.entries(data.blobs || {}).forEach(([k, v]) => lsSet(k, v)); state._ts = ts; lsSet(KEY, JSON.stringify(state)); lsSet('planner-sync-last', String(ts)); render(); }
-  finally { SY.applying = false; }
-}
-async function sySync(manual) {
-  if (SY.busy || !syCid()) return; SY.busy = true;
-  try {
-    if (!syTokOk()) { if (!manual) { SY.need = true; SY.status = 'برای ادامه‌ی همگام‌سازی یک‌بار روی صفحه بزنید'; return; } syStatus('در حال اتصال به گوگل…'); await syToken(true); }
-    syStatus('در حال همگام‌سازی…');
-    const file = await syFind(), localTs = state._ts || 0, last = syLast(), remoteTs = file ? Number((file.appProperties || {}).ts || 0) : 0;
-    const done = () => { lsSet('planner-sync-at', String(Date.now())); SY.status = ''; syRenderBox(); };
-    if (!file) { await syUpload(null); return done(); }
-    if (remoteTs === localTs) { lsSet('planner-sync-last', String(localTs)); return done(); }
-    const localChanged = state.pages.length > 0 && localTs > last, remoteChanged = remoteTs > last;
-    if (remoteChanged && !localChanged) { await syPull(file, remoteTs); return done(); }
-    if (localChanged && !remoteChanged) { await syUpload(file); return done(); }
-    const fd = (t) => t ? new Date(t).toLocaleString('fa-IR') : 'نامشخص';       // هر دو طرف تغییر کرده‌اند
-    SY.busy = false; SY.status = '';
-    openModal('کدام نسخه نگه داشته شود؟', h('div', {}, h('p', { class: 'muted', text: 'هم روی این دستگاه و هم روی گوگل درایو تغییراتی هست که هنوز هماهنگ نشده.' }),
-      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', text: 'نسخه‌ی این دستگاه (' + fd(localTs) + ')', onclick: () => { closeModal(); state._ts = Date.now(); syUpload(file).then(done).catch((e) => syStatus('خطا: ' + e.message)); } })),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn ghost', type: 'button', text: 'نسخه‌ی گوگل درایو (' + fd(remoteTs) + ')', onclick: () => { closeModal(); syPull(file, remoteTs).then(done).catch((e) => syStatus('خطا: ' + e.message)); } }))));
-    return;
-  } catch (e) {
-    syStatus(e.message === 'noid' ? 'Client ID تنظیم نشده' : e.message === 'popup_closed' || e.message === 'access_denied' ? 'اتصال لغو شد' : 'خطا در همگام‌سازی (' + e.message + ')');
-  } finally { SY.busy = false; syRenderBox(); }
-}
-function syDisconnect() { lsSet('planner-sync-on', '0'); SY.tok = null; try { localStorage.removeItem('planner-gtok'); } catch (e) {} SY.status = ''; syRenderBox(); toast('اتصال قطع شد؛ اطلاعات روی دستگاه و درایو سر جایش می‌ماند.'); }
-function syIdDialog() {
-  const i = h('input', { type: 'text', value: syCid(), placeholder: 'xxxxxxxx.apps.googleusercontent.com', style: 'width:100%;direction:ltr' });
-  openModal('تنظیم گوگل درایو', h('div', {},
-    h('div', { class: 'muted', style: 'line-height:1.9;font-size:13px', text: '۱) console.cloud.google.com ← پروژه‌ی جدید ← Google Drive API را Enable کنید. ۲) OAuth consent screen را External بسازید و ایمیل خودتان را در Test users بگذارید. ۳) Credentials ← Create OAuth client ID ← Web application ← در Authorized JavaScript origins آدرس گیت‌هاب‌پیج‌تان (مثلاً https://نام‌کاربری.github.io) را بگذارید. ۴) Client ID را این‌جا بچسبانید.' }),
-    i, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', text: 'ذخیره و اتصال', onclick: () => { const v = i.value.trim(); if (!v) { toast('Client ID را وارد کنید.'); return; } lsSet('planner-gcid', v); SY.client = null; closeModal(); syConnect(); } }))));
-}
-function syConnect() { if (!syCid()) { syIdDialog(); return; } lsSet('planner-sync-on', '1'); sySync(true); }
-async function syShareFile() {                                     // iCloud Drive / Files: از برگه‌ی اشتراک «Save to Files»
-  const blob = new Blob([syPayload()], { type: 'application/json' }), name = 'planner-backup-' + todayISO() + '.json', file = new File([blob], name, { type: 'application/json' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'پشتیبان پلنر' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  const a = h('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-function syRenderBox() {
-  const b = $('#syncBox'); if (!b) return; b.innerHTML = ''; const on = syOn(), at = Number(lsGet('planner-sync-at') || 0);
-  b.append(h('div', { class: 'muted', style: 'margin-bottom:8px;line-height:1.7', text: SY.status || (on ? 'متصل به گوگل درایو' + (at ? ' • آخرین همگام‌سازی: ' + new Date(at).toLocaleString('fa-IR') : '') : 'اطلاعات را روی گوگل درایو خودتان نگه می‌دارد تا بین دستگاه‌ها خودکار هماهنگ شود.') }),
-    h('div', { class: 'row' },
-      on ? h('button', { class: 'btn', type: 'button', text: 'همگام‌سازی الان', onclick: () => sySync(true) }) : h('button', { class: 'btn', type: 'button', text: 'اتصال به گوگل درایو', onclick: syConnect }),
-      on ? h('button', { class: 'btn ghost', type: 'button', text: 'قطع اتصال', onclick: syDisconnect }) : null),
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn ghost', type: 'button', text: 'ذخیره در iCloud / Files', onclick: syShareFile }), h('button', { class: 'btn ghost', type: 'button', text: 'تنظیم Client ID', onclick: syIdDialog })));
-}
-(() => {                                                           // توکن قبلی، همگام‌سازی دوره‌ای و اولین لمس
-  try { const t = JSON.parse(lsGet('planner-gtok') || 'null'); if (t && t.exp > Date.now() + 60000) { SY.tok = t.t; SY.exp = t.exp; } } catch (e) {}
-  document.addEventListener('pointerup', () => { if (SY.need && syOn() && !SY.busy) { SY.need = false; sySync(true); } });
-  setInterval(() => { if (syOn() && !document.hidden && syTokOk()) sySync(false); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && syOn()) sySync(false); });
-  setTimeout(() => { if (syOn()) sySync(false); }, 1500);
-})();
 
 /* =====================================================================
    9) شروع
