@@ -3,13 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#c9506f">
-<link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#f8d6e2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="پلنر">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3">
+<link rel="manifest" href="./manifest.json?v=3">
 <title>پلنر من</title>
 <style>
 * { box-sizing:border-box; }
@@ -4520,13 +4519,27 @@ function alarmDialog(title, sub, buttons, sound) {   // پنجره‌ی آلار
     h('div', { class: 'row', style: 'justify-content:center;margin-top:14px' }, (buttons || [['باشه', null]]).map(([l, f], i) => h('button', { class: 'btn' + (i ? ' ghost' : ''), type: 'button', text: l, onclick: () => { alStop(); if (f) f(); } })))));
   document.body.append(ov);
 }
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').then((r) => { AL.sw = r; }).catch(() => {});
-function sysNotify(title, body) {                       // اعلان سیستمی (در اندروید فقط از راه سرویس‌ورکر کار می‌کند)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('./service-worker.js')
+    .then((r) => { AL.sw = r; })
+    .catch(() => {});
+}
+function sysNotify(title, body) {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      const o = { body, tag: 'planner-' + title, icon: 'icon-192.png', badge: 'icon-192.png', vibrate: [200, 100, 200] };
-      if (AL.sw && AL.sw.showNotification) { AL.sw.showNotification(title, o); return true; }
-      new Notification(title, o); return true;
+      const o = {
+        body,
+        tag: 'planner-' + title,
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        vibrate: [200, 100, 200]
+      };
+      if (AL.sw && AL.sw.showNotification) {
+        AL.sw.showNotification(title, o);
+        return true;
+      }
+      new Notification(title, o);
+      return true;
     }
   } catch (e) {}
   return false;
@@ -4537,7 +4550,10 @@ function icsAdd(title, whenMs, note) {
   const esc = (x) => String(x || '').replace(/\\/g, '\\\\').replace(/[,;]/g, '\\$&').replace(/\n/g, '\\n');
   const txt = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Planner//FA//EN', 'BEGIN:VEVENT', 'UID:p' + Date.now() + '@planner', 'DTSTAMP:' + z(Date.now()), 'DTSTART:' + z(whenMs), 'DTEND:' + z(whenMs + 15 * 60000),
     'SUMMARY:' + esc(title), 'DESCRIPTION:' + esc(note), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  const blob = new Blob([txt], { type: 'text/calendar' }), a = h('a', { href: URL.createObjectURL(blob), download: 'reminder.ics' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  const blob = new Blob([txt], { type: 'text/calendar' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: 'reminder.ics' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 function remPermission(mode) { try { if (mode === 'notif' && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
 function remAt(r) {
